@@ -1,3 +1,4 @@
+import { sourceTitle } from "./source-title.mjs";
 // The model runs in a dedicated worker. Only the saved draft leaves this browser.
 self.onmessage = async ({ data: note }) => {
   try {
@@ -11,6 +12,7 @@ self.onmessage = async ({ data: note }) => {
       {
         device: "wasm",
         dtype: "q8",
+        revision: "311454e83bc784267fd7eef5940ee854144abbec",
         progress_callback: (e) => {
           if (e.status === "progress" && e.file?.endsWith(".onnx"))
             self.postMessage({
@@ -20,18 +22,13 @@ self.onmessage = async ({ data: note }) => {
       },
     );
     self.postMessage({ status: "Reading note…" });
-    const [out] = await generate(
-      "Write a short title for this request: " + note,
-      { max_new_tokens: 24, do_sample: false },
-    );
-    const title = out.generated_text
-      .trim()
-      .replace(/^(title|subject):\s*/i, "")
-      .replace(/^["']|["']$/g, "")
-      .slice(0, 100)
-      .trim();
-    if (!title) throw Error("Empty title");
-    self.postMessage({ draft: { title, description: note } });
+    const [out] = await generate("summarize: " + note, {
+      max_new_tokens: 24,
+      do_sample: false,
+      num_beams: 3,
+    });
+    const { title, usedExcerpt } = sourceTitle(out.generated_text, note);
+    self.postMessage({ draft: { title, description: note }, usedExcerpt });
   } catch {
     self.postMessage({
       error:

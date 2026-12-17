@@ -1,0 +1,7 @@
+.relay
+.env*
+.git
+node_modules
+.next
+*.tsbuildinfo
+.vercel

@@ -20,6 +20,7 @@ export default function Draft({
     [progress, setProgress] = useState(""),
     [error, setError] = useState(""),
     [preview, setPreview] = useState(false),
+    [usedExcerpt, setUsedExcerpt] = useState(false),
     [saving, setSaving] = useState(false);
   const worker = useRef<Worker | null>(null);
   useEffect(() => () => worker.current?.terminate(), []);
@@ -61,7 +62,10 @@ export default function Draft({
             }
             clearTimeout(timer);
             if (e.data.error) reject(Error(e.data.error));
-            else resolve(e.data.draft);
+            else {
+              setUsedExcerpt(Boolean(e.data.usedExcerpt));
+              resolve(e.data.draft);
+            }
           };
           w.postMessage(note.trim());
         });
@@ -153,7 +157,10 @@ export default function Draft({
         <form className="form" onSubmit={save}>
           {mode === "note" && (
             <p className="hint">
-              <Sparkles size={16} /> Review the extracted draft before saving.
+              <Sparkles size={16} />{" "}
+              {usedExcerpt
+                ? "The model summary did not match the note. Review this source excerpt before saving."
+                : "Review the extracted draft before saving."}
             </p>
           )}
           <label>

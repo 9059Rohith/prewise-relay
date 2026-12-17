@@ -46,7 +46,13 @@ export async function checkpoint<T>(
             access: "private",
             addRandomSuffix: false,
             contentType: "application/json",
-            ...(blob ? { ifMatch: blob.blob.etag } : { allowOverwrite: false }),
+            // Compression can mark the read ETag weak. Blob writes compare the original object tag.
+            ...(blob
+              ? {
+                  ifMatch: blob.blob.etag.replace(/^W\//, ""),
+                  allowOverwrite: true,
+                }
+              : { allowOverwrite: false }),
           });
         }
         await q("DELETE FROM relay_requests WHERE workspace=$1", [space]);
