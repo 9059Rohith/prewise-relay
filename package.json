@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
+    "@vercel/blob": "^2.9.0",
     "@vercel/oidc": "^6.0.3",
     "lucide-react": "^1.93.0",
     "next": "^16.5.3",
@@ -23,7 +24,13 @@
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "prettier": "^3.10.3",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "@vercel/cli-config": {
+      "zod": "^4.6.7"
+    }
   }
 }
