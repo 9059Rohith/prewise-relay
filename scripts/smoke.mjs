@@ -15,7 +15,10 @@ async function call(path, method, body, expected) {
   const token = response.headers.get("set-cookie");
   if (token) cookie = token.split(";")[0];
   const result = await response.json();
-  assert.equal(response.status, expected, JSON.stringify(result));
+  assert.ok(
+    [expected].flat().includes(response.status),
+    JSON.stringify({ status: response.status, result }),
+  );
   return result;
 }
 await call("/api/requests", "GET", undefined, 401);
@@ -60,6 +63,38 @@ const saved = (await call("/api/requests", "GET", undefined, 200)).data.find(
 );
 assert.equal(saved.status, "Approved");
 assert.equal(saved.version, 3);
+const { data: race } = await call(
+  "/api/requests",
+  "POST",
+  {
+    title: "Competing review decisions",
+    description: "Two reviewers opened the same version.",
+  },
+  201,
+);
+const racePath = "/api/requests/" + race.id;
+await call(racePath, "PATCH", { action: "submit", version: 1 }, 200);
+await call("/api/session", "POST", { role: "Reviewer" }, 200);
+const attempts = await Promise.all([
+  call(racePath, "PATCH", { action: "approve", version: 2 }, [200, 409]),
+  call(
+    racePath,
+    "PATCH",
+    { action: "reject", version: 2, reason: "Missing owner." },
+    [200, 409],
+  ),
+]);
+assert.equal(attempts.filter((r) => r.data).length, 1);
+const final = (await call("/api/requests", "GET", undefined, 200)).data.find(
+  (r) => r.id === race.id,
+);
+assert.equal(final.version, 3);
+assert.equal(final.history.length, 3);
+assert.equal(final.status, attempts.find((r) => r.data).data.status);
+assert.equal(
+  final.history.at(-1).reason,
+  final.status === "Rejected" ? "Missing owner." : undefined,
+);
 console.log(
-  "Passed HTTP validation, permissions, stale versions, persistence and decision history.",
+  "Passed HTTP validation, permissions, persistence, and competing approval and rejection.",
 );

@@ -63,3 +63,21 @@ test("input bounds and client-controlled properties", () => {
     false,
   );
 });
+
+test("decision reasons are optional, bounded and scoped to rejection or cancellation", () => {
+  const change = { action: "reject", version: 2 };
+  assert.equal(
+    changeSchema.parse({ ...change, reason: "  Add an owner.  " }).reason,
+    "Add an owner.",
+  );
+  assert.equal(
+    changeSchema.safeParse({ ...change, reason: "a".repeat(501) }).success,
+    false,
+  );
+  assert.equal(
+    changeSchema.safeParse({ ...change, action: "submit", reason: "why" })
+      .success,
+    false,
+  );
+  assert.equal(changeSchema.safeParse(change).success, true);
+});

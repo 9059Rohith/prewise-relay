@@ -1,4 +1,5 @@
 import { getVercelOidcToken } from "@vercel/oidc";
+import { sourceTitle } from "../public/source-title.mjs";
 import { draftSchema, Problem } from "./workflow";
 
 const instructions =
@@ -59,7 +60,8 @@ export async function extract(note: string) {
       .replace(/\s*\x60{3}$/, "");
     const draft = draftSchema.safeParse(JSON.parse(text));
     if (!draft.success) throw Error("Invalid extraction");
-    return { ...draft.data, model };
+    const { title, usedExcerpt } = sourceTitle(draft.data.title, note);
+    return { title, description: note, usedExcerpt, model };
   } catch {
     throw new Problem(
       503,

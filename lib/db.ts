@@ -221,6 +221,7 @@ export async function update(
   id: string,
   action: Action,
   version: number,
+  reason?: string,
 ) {
   return inWorkspace(actor.workspace, true, async (q) => {
     const [row] = await q(
@@ -244,7 +245,9 @@ export async function update(
       [
         status,
         at,
-        JSON.stringify([{ status, actor: actor.role, at }]),
+        JSON.stringify([
+          { status, actor: actor.role, at, ...(reason && { reason }) },
+        ]),
         actor.workspace,
         id,
       ],

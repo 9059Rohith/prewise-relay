@@ -13,7 +13,12 @@ export type Role = (typeof roles)[number];
 export type Status = (typeof states)[number];
 export type Action = (typeof actions)[number];
 export type Actor = { id: string; role: Role; workspace: string };
-export type Event = { status: Status; actor: Role; at: string };
+export type Event = {
+  status: Status;
+  actor: Role;
+  at: string;
+  reason?: string;
+};
 export type Ticket = {
   id: string;
   title: string;
@@ -31,8 +36,23 @@ export const draftSchema = z
   })
   .strict();
 export const changeSchema = z
-  .object({ action: z.enum(actions), version: z.number().int().positive() })
-  .strict();
+  .object({
+    action: z.enum(actions),
+    version: z.number().int().positive(),
+    reason: z
+      .string()
+      .trim()
+      .max(500, "Use 500 characters or fewer.")
+      .optional(),
+  })
+  .strict()
+  .refine(
+    (change) => !change.reason || ["reject", "cancel"].includes(change.action),
+    {
+      path: ["reason"],
+      message: "A reason can accompany a rejection or cancellation.",
+    },
+  );
 export class Problem extends Error {
   constructor(
     readonly status: number,

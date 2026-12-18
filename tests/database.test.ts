@@ -53,4 +53,21 @@ test("PostgreSQL roundtrip, workspace separation, history and concurrent decisio
     ["Creator", "Creator", "Reviewer"],
   );
   assert.equal(item.history.at(-1)?.status, item.status);
+  const draft = await create(creator, {
+    title: "Export report",
+    description: "Prepare the trial results.",
+  });
+  await update(creator, draft.id, "submit", 1);
+  await update(reviewer, draft.id, "reject", 2, "Identify the report owner.");
+  await update(creator, draft.id, "cancel", 3, "Superseded by a new request.");
+  const closed = (await list(creator)).find((r) => r.id === draft.id)!;
+  assert.deepEqual(
+    closed.history.map((e) => e.reason),
+    [
+      undefined,
+      undefined,
+      "Identify the report owner.",
+      "Superseded by a new request.",
+    ],
+  );
 });

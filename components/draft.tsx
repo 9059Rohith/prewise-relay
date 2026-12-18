@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Sparkles, PenLine } from "lucide-react";
+import { sourceTitle } from "../public/source-title.mjs";
 import Dialog from "./dialog";
 import { api } from "./api";
 import { draftSchema, type Ticket } from "@/lib/workflow";
@@ -20,72 +21,98 @@ export default function Draft({
     [progress, setProgress] = useState(""),
     [error, setError] = useState(""),
     [preview, setPreview] = useState(false),
-    [usedExcerpt, setUsedExcerpt] = useState(false),
+    [previewMessage, setPreviewMessage] = useState(""),
     [saving, setSaving] = useState(false);
-  const worker = useRef<Worker | null>(null);
-  useEffect(() => () => worker.current?.terminate(), []);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
   function close() {
     if (!saving) onClose();
   }
+  function useNote() {
+    pending.current?.abort();
+    pending.current = null;
+    setProgress("");
+    setError("");
+    setTitle(sourceTitle("", note.trim()).title);
+    setDescription(note.trim());
+    setPreviewMessage("Draft prepared directly from the source note.");
+    setPreview(true);
+  }
   async function generate() {
+    const controller = new AbortController();
+    pending.current = controller;
+    const source = note.trim();
     setError("");
     setProgress("Preparing model…");
+    const timer = setTimeout(
+      () =>
+        controller.abort(
+          new Error("The model timed out. Retry or use the note directly."),
+        ),
+      180000,
+    );
+    let worker: Worker | undefined;
     try {
-      let draft;
+      let result: { title: string; description: string; usedExcerpt?: boolean };
       if (browserAI) {
         const w = new Worker("/extract-worker.js", { type: "module" });
-        worker.current = w;
-        const result = await new Promise<{
-          title: string;
-          description: string;
-        }>((resolve, reject) => {
-          const timer = setTimeout(() => {
-            w.terminate();
+        worker = w;
+        result = await new Promise((resolve, reject) => {
+          controller.signal.addEventListener(
+            "abort",
+            () => reject(controller.signal.reason),
+            { once: true },
+          );
+          w.onerror = () =>
             reject(
-              Error(
-                "Model download timed out. Retry on a faster connection or use manual entry.",
+              new Error(
+                "The model could not load. Retry or use the note directly.",
               ),
             );
-          }, 180000);
-          w.onerror = () => {
-            clearTimeout(timer);
-            reject(
-              Error(
-                "The browser could not load the model. Retry or use manual entry.",
-              ),
-            );
+          w.onmessage = ({ data }) => {
+            if (data.status) setProgress(data.status);
+            else if (data.error) reject(new Error(data.error));
+            else resolve({ ...data.draft, usedExcerpt: data.usedExcerpt });
           };
-          w.onmessage = (e) => {
-            if (e.data.status) {
-              setProgress(e.data.status);
-              return;
-            }
-            clearTimeout(timer);
-            if (e.data.error) reject(Error(e.data.error));
-            else {
-              setUsedExcerpt(Boolean(e.data.usedExcerpt));
-              resolve(e.data.draft);
-            }
-          };
-          w.postMessage(note.trim());
+          w.postMessage(source);
         });
-        draft = draftSchema.parse(result);
       } else {
-        draft = await api<{ title: string; description: string }>(
+        result = await api(
           "/api/extract",
           "POST",
-          { note },
+          { note: source },
+          controller.signal,
         );
       }
+      if (controller.signal.aborted) return;
+      const draft = draftSchema.parse({
+        title: result.title,
+        description: result.description,
+      });
       setTitle(draft.title);
       setDescription(draft.description);
+      setPreviewMessage(
+        result.usedExcerpt
+          ? "A source excerpt replaced the model’s suggested title. Review it before saving."
+          : "Review the extracted draft before saving.",
+      );
       setPreview(true);
     } catch (e) {
-      setError((e as Error).message);
+      if (
+        pending.current === controller &&
+        !(
+          controller.signal.aborted &&
+          controller.signal.reason?.name === "AbortError"
+        )
+      )
+        setError((e as Error).message);
     } finally {
-      worker.current?.terminate();
-      worker.current = null;
-      setProgress("");
+      clearTimeout(timer);
+      worker?.terminate();
+      if (pending.current === controller) {
+        pending.current = null;
+        setProgress("");
+      }
     }
   }
   async function save(e: React.FormEvent) {
@@ -134,6 +161,7 @@ export default function Draft({
             <textarea
               rows={5}
               maxLength={2000}
+              readOnly={!!progress}
               placeholder="What needs to happen, and why?"
               value={note}
               onChange={(e) => setNote(e.target.value)}
@@ -144,24 +172,36 @@ export default function Draft({
               ? "Your browser downloads a language model on first use. The note stays on this device until you save a draft."
               : "A language model will prepare an editable title and description."}
           </p>
-          <button
-            className="primary"
-            disabled={!!progress || note.trim().length < 10}
-            onClick={generate}
-          >
-            <Sparkles size={16} />
-            {progress || "Prepare draft"}
-          </button>
+          <div className="buttons">
+            <button
+              className="primary"
+              disabled={!!progress || note.trim().length < 10}
+              onClick={generate}
+            >
+              <Sparkles size={16} />
+              {progress || "Prepare draft"}
+            </button>
+            <button
+              className="secondary"
+              disabled={note.trim().length < 10}
+              onClick={useNote}
+            >
+              Use note directly
+            </button>
+          </div>
         </section>
       ) : (
         <form className="form" onSubmit={save}>
           {mode === "note" && (
-            <p className="hint">
-              <Sparkles size={16} />{" "}
-              {usedExcerpt
-                ? "The model summary did not match the note. Review this source excerpt before saving."
-                : "Review the extracted draft before saving."}
-            </p>
+            <>
+              <p className="hint" role="status">
+                {previewMessage}
+              </p>
+              <details className="source-preview">
+                <summary>Compare with source note</summary>
+                <p>{note}</p>
+              </details>
+            </>
           )}
           <label>
             Title

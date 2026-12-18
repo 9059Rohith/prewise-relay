@@ -65,6 +65,7 @@ export default function Desk({ browserAI }: { browserAI: boolean }) {
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [draft, setDraft] = useState(false),
+    [reason, setReason] = useState(""),
     [confirm, setConfirm] = useState<Action | null>(null);
   const panel = useRef<HTMLElement | null>(null),
     started = useRef(false);
@@ -106,7 +107,7 @@ export default function Desk({ browserAI }: { browserAI: boolean }) {
     setSelected(t.id);
     setFilter("All requests");
   }
-  async function act(action: Action) {
+  async function act(action: Action, decisionReason?: string) {
     if (!item) return;
     setBusy(true);
     setConfirm(null);
@@ -116,6 +117,7 @@ export default function Desk({ browserAI }: { browserAI: boolean }) {
       const t = await api<Ticket>("/api/requests/" + item.id, "PATCH", {
         action,
         version: item.version,
+        reason: decisionReason?.trim() || undefined,
       });
       save(t);
       setNotice(titles[t.status] + ".");
@@ -296,6 +298,9 @@ export default function Desk({ browserAI }: { browserAI: boolean }) {
                           <small>
                             {e.actor} · {time(e.at)}
                           </small>
+                          {e.reason && (
+                            <p className="decision-reason">{e.reason}</p>
+                          )}
                         </div>
                       </li>
                     ))}
@@ -312,11 +317,12 @@ export default function Desk({ browserAI }: { browserAI: boolean }) {
                             ? "primary"
                             : "secondary"
                         }
-                        onClick={() =>
-                          a === "cancel" || a === "reject"
-                            ? setConfirm(a)
-                            : act(a)
-                        }
+                        onClick={() => {
+                          if (a === "reject" || a === "cancel") {
+                            setReason("");
+                            setConfirm(a);
+                          } else void act(a);
+                        }}
                       >
                         {actionLabels[a]}
                         {a === "submit" && <ArrowUpRight size={15} />}
@@ -365,11 +371,27 @@ export default function Desk({ browserAI }: { browserAI: boolean }) {
           <p className="confirm-text">
             This decision will be recorded in the activity for “{item.title}”.
           </p>
+          <div className="form decision-form">
+            <label>
+              Reason (optional)
+              <textarea
+                rows={3}
+                maxLength={500}
+                value={reason}
+                placeholder={
+                  confirm === "reject"
+                    ? "What would need to change?"
+                    : "Why is this request being closed?"
+                }
+                onChange={(e) => setReason(e.target.value)}
+              />
+            </label>
+          </div>
           <div className="buttons">
             <button className="secondary" onClick={() => setConfirm(null)}>
               Go back
             </button>
-            <button className="primary" onClick={() => act(confirm)}>
+            <button className="primary" onClick={() => act(confirm, reason)}>
               {confirm === "reject"
                 ? "Confirm rejection"
                 : "Confirm cancellation"}

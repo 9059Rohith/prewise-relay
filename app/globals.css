@@ -403,6 +403,39 @@ h4 {
   height: 17px;
   margin-top: 2px;
 }
+.decision-form {
+  margin-bottom: 16px;
+}
+.timeline li > div {
+  min-width: 0;
+}
+.step {
+  flex-shrink: 0;
+}
+.decision-reason,
+.source-preview p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.decision-reason {
+  margin: 6px 0 0;
+  padding-left: 9px;
+  border-left: 2px solid #c5cfc4;
+  font-size: 14px;
+}
+.source-preview {
+  border-left: 2px solid #c5cfc4;
+  padding-left: 10px;
+  font-size: 13px;
+}
+.source-preview summary {
+  cursor: pointer;
+}
+.source-preview p {
+  margin-top: 6px;
+  max-height: 9rem;
+  overflow-y: auto;
+}
 .timeline strong {
   font-size: 13px;
   font-weight: 600;

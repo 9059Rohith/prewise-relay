@@ -62,7 +62,15 @@ export async function readBody<T>(
   schema: z.ZodType<T>,
 ): Promise<T> {
   const origin = req.headers.get("origin");
-  if (origin && origin !== new URL(req.url).origin)
+  const url = new URL(req.url);
+  // Next normalizes loopback URLs to localhost. The browser keeps its original loopback host.
+  const localHost = req.headers.get("host");
+  const sameLoopback =
+    !process.env.VERCEL &&
+    url.hostname === "localhost" &&
+    localHost === ["127.0.0.1", url.port].filter(Boolean).join(":") &&
+    origin === url.protocol + "//" + localHost;
+  if (origin && origin !== url.origin && !sameLoopback)
     throw new Problem(
       403,
       "ORIGIN_DENIED",
